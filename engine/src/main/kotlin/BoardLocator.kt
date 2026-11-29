@@ -51,6 +51,12 @@ object BoardLocator {
         return fino
     }
 
+    fun valido(screen: Screen, area: IntArray): Boolean {
+        if (area[0] < 0 || area[1] < 0) return false
+        if (area[0] + area[2] > screen.width || area[1] + area[2] > screen.height) return false
+        return nota(screen, area[0], area[1], area[2]) >= 58000.0
+    }
+
     private fun nota(screen: Screen, left: Int, top: Int, size: Int): Double {
         val celula = size / 8.0
         val valores = DoubleArray(64)
@@ -89,7 +95,7 @@ object BoardLocator {
                 if (claro == (par == parEhClaro)) certas++
             }
         }
-        if (certas < 58) return 0.0
-        return contraste
+        if (certas < 52) return 0.0
+        return certas * 1000.0 + contraste
     }
 }
