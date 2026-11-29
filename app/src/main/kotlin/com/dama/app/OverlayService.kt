@@ -28,30 +28,40 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-private class SetaView(contexto: Context, private val pontos: List<PointF>, private val grade: IntArray) : View(contexto) {
+private class SetaView(
+    contexto: Context,
+    private val pontos: List<PointF>,
+    private val grade: IntArray
+) : View(contexto) {
 
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tintaGrade = Paint()
 
     init {
         tinta.color = Color.parseColor("#00E676")
         tinta.strokeWidth = 16f
         tinta.strokeCap = Paint.Cap.ROUND
         tinta.style = Paint.Style.STROKE
+        tintaGrade.color = Color.parseColor("#FF00FF")
+        tintaGrade.strokeWidth = 3f
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-                canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+        canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
 
-        val g = Paint()
-        g.color = Color.parseColor("#FF00FF")
-        g.strokeWidth = 3f
         val cel = grade[2] / 8f
         for (k in 0..8) {
-            canvas.drawLine(grade[0] + k * cel, grade[1].toFloat(), grade[0] + k * cel, (grade[1] + grade[2]).toFloat(), g)
-            canvas.drawLine(grade[0].toFloat(), grade[1] + k * cel, (grade[0] + grade[2]).toFloat(), grade[1] + k * cel, g)
+            canvas.drawLine(
+                grade[0] + k * cel, grade[1].toFloat(),
+                grade[0] + k * cel, (grade[1] + grade[2]).toFloat(), tintaGrade
+            )
+            canvas.drawLine(
+                grade[0].toFloat(), grade[1] + k * cel,
+                (grade[0] + grade[2]).toFloat(), grade[1] + k * cel, tintaGrade
+            )
         }
 
         for (i in 0 until pontos.size - 1) {
@@ -155,7 +165,7 @@ class OverlayService : Service() {
         val wm = windowManager ?: return
         if (calibragem != null) return
 
-                val v = SetaView(this, pontos, intArrayOf(left, top, tamanho))
+        val v = TextView(this)
         v.text = "Toque no canto SUPERIOR ESQUERDO do tabuleiro"
         v.textSize = 18f
         v.setTextColor(Color.WHITE)
@@ -290,7 +300,7 @@ class OverlayService : Service() {
         val pontos = caminho.map {
             PointF(left + ((it % 8) + 0.5f) * celula, top + ((it / 8) + 0.5f) * celula)
         }
-        val v = SetaView(this, pontos)
+        val v = SetaView(this, pontos, intArrayOf(left, top, tamanho))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
