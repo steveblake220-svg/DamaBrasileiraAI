@@ -28,7 +28,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-private class SetaView(contexto: Context, private val pontos: List<PointF>) : View(contexto) {
+private class SetaView(contexto: Context, private val pontos: List<PointF>, private val grade: IntArray) : View(contexto) {
 
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
 
