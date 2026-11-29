@@ -1,3 +1,5 @@
+package dama
+
 import kotlin.math.abs
 
 class Ai(private val limitMs: Long = 5000) {
