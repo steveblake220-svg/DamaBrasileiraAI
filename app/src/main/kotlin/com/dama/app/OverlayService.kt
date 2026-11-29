@@ -20,6 +20,7 @@ import android.widget.TextView
 import android.widget.Toast
 import dama.Ai
 import dama.Board
+import dama.BoardLocator
 import dama.BoardReader
 import dama.Screen
 import kotlin.math.abs
@@ -211,18 +212,14 @@ class OverlayService : Service() {
             return
         }
 
-        val prefs = getSharedPreferences("dama", MODE_PRIVATE)
-        if (prefs.getInt("size", 0) <= 0) {
-            calibrar()
-            return
-        }
-
         tirarSeta()
+        botao?.visibility = View.INVISIBLE
         principal.postDelayed({ lerEPensar(captura) }, 300)
     }
 
     private fun lerEPensar(captura: CaptureService) {
         val nova = captura.capturarTela()
+        botao?.visibility = View.VISIBLE
         if (nova != null) ultimaFoto = nova
         val foto = ultimaFoto
         if (foto == null) {
@@ -230,32 +227,49 @@ class OverlayService : Service() {
             return
         }
 
-        val prefs = getSharedPreferences("dama", MODE_PRIVATE)
-        val left = prefs.getInt("left", 0)
-        val top = prefs.getInt("top", 0)
-        val tamanho = prefs.getInt("size", 0)
-
-        val pixels = IntArray(foto.width * foto.height)
-        foto.getPixels(pixels, 0, foto.width, 0, 0, foto.width, foto.height)
-        val tabuleiro = BoardReader.read(Screen(foto.width, foto.height, pixels), left, top, tamanho)
-
-        val brancas = tabuleiro.cells.count { it > 0 }
-        val vermelhas = tabuleiro.cells.count { it < 0 }
-        if (brancas == 0) {
-            aviso("Não achei peças brancas. Segure o botão DAMA para marcar o tabuleiro de novo.")
-            return
-        }
-
         pensando = true
-        aviso("Vi $brancas brancas e $vermelhas vermelhas. Pensando...")
+        aviso("Lendo o tabuleiro...")
         Thread {
+            val pixels = IntArray(foto.width * foto.height)
+            foto.getPixels(pixels, 0, foto.width, 0, 0, foto.width, foto.height)
+            val tela = Screen(foto.width, foto.height, pixels)
+
+            var area = BoardLocator.find(tela)
+            if (area == null) {
+                val prefs = getSharedPreferences("dama", MODE_PRIVATE)
+                val tam = prefs.getInt("size", 0)
+                if (tam > 0) {
+                    area = intArrayOf(prefs.getInt("left", 0), prefs.getInt("top", 0), tam)
+                }
+            }
+            if (area == null) {
+                principal.post {
+                    pensando = false
+                    aviso("Não achei o tabuleiro. Segure o botão DAMA por 1 segundo para marcar à mão.")
+                }
+                return@Thread
+            }
+
+            val tabuleiro = BoardReader.read(tela, area[0], area[1], area[2])
+            val brancas = tabuleiro.cells.count { it > 0 }
+            val vermelhas = tabuleiro.cells.count { it < 0 }
+            if (brancas == 0) {
+                principal.post {
+                    pensando = false
+                    aviso("Achei o tabuleiro, mas não vi peças suas embaixo.")
+                }
+                return@Thread
+            }
+
+            principal.post { aviso("Vi $brancas minhas e $vermelhas do adversário. Pensando...") }
             val jogada = Ai(5000).bestMove(tabuleiro, Board.WHITE)
+            val dados = area
             principal.post {
                 pensando = false
                 if (jogada == null) {
                     aviso("Não há jogada possível.")
                 } else {
-                    mostrarSeta(jogada.path, left, top, tamanho)
+                    mostrarSeta(jogada.path, dados[0], dados[1], dados[2])
                 }
             }
         }.start()
