@@ -43,7 +43,16 @@ private class SetaView(contexto: Context, private val pontos: List<PointF>, priv
         super.onDraw(canvas)
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-        canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+                canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+
+        val g = Paint()
+        g.color = Color.parseColor("#FF00FF")
+        g.strokeWidth = 3f
+        val cel = grade[2] / 8f
+        for (k in 0..8) {
+            canvas.drawLine(grade[0] + k * cel, grade[1].toFloat(), grade[0] + k * cel, (grade[1] + grade[2]).toFloat(), g)
+            canvas.drawLine(grade[0].toFloat(), grade[1] + k * cel, (grade[0] + grade[2]).toFloat(), grade[1] + k * cel, g)
+        }
 
         for (i in 0 until pontos.size - 1) {
             canvas.drawLine(pontos[i].x, pontos[i].y, pontos[i + 1].x, pontos[i + 1].y, tinta)
