@@ -54,7 +54,8 @@ class CaptureService : Service() {
             }
         }, Handler(Looper.getMainLooper()))
 
-        val metricas = resources.displayMetrics
+                val metricas = android.util.DisplayMetrics()
+        (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(metricas)
         largura = metricas.widthPixels
         altura = metricas.heightPixels
 
