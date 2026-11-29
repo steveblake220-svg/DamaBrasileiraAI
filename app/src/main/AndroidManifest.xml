@@ -23,6 +23,9 @@
             android:name=".CaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-    </application>
+            <activity
+            android:name=".PermissaoCapturaActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" /></application>
 
 </manifest>
