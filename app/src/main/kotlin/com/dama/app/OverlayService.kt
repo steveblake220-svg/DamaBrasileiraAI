@@ -69,7 +69,7 @@ class OverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moveu) {
-                        Toast.makeText(this, "Botão funcionando!", Toast.LENGTH_SHORT).show()
+                                                cliqueBotao()
                     }
                     true
                 }
