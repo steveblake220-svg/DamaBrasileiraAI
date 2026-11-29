@@ -1,3 +1,5 @@
+package dama
+
 class Screen(val width: Int, val height: Int, val pixels: IntArray) {
 
     fun brightness(x: Int, y: Int): Int {
