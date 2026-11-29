@@ -81,7 +81,21 @@ class OverlayService : Service() {
         botao = b
     }
 
-    override fun onDestroy() {
+        private fun cliqueBotao() {
+        val captura = CaptureService.instancia
+        if (captura == null) {
+            val i = Intent(this, PermissaoCapturaActivity::class.java)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+            return
+        }
+        val foto = captura.capturarTela()
+        if (foto == null) {
+            Toast.makeText(this, "Sem imagem ainda, toque de novo", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Foto tirada: ${foto.width}x${foto.height}", Toast.LENGTH_SHORT).show()
+        }
+        } override fun onDestroy() {
         super.onDestroy()
         val b = botao
         if (b != null) {
