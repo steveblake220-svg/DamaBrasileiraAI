@@ -1,3 +1,4 @@
+package dama 
 import kotlin.math.abs
 
 data class Move(val path: List<Int>, val captured: List<Int>) {
