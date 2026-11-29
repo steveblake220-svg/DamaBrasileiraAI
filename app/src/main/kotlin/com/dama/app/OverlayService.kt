@@ -155,7 +155,7 @@ class OverlayService : Service() {
         val wm = windowManager ?: return
         if (calibragem != null) return
 
-        val v = TextView(this)
+                val v = SetaView(this, pontos, intArrayOf(left, top, tamanho))
         v.text = "Toque no canto SUPERIOR ESQUERDO do tabuleiro"
         v.textSize = 18f
         v.setTextColor(Color.WHITE)
