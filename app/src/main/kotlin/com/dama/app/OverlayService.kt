@@ -1,24 +1,73 @@
 package com.dama.app
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PointF
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
+import dama.Ai
+import dama.Board
 import dama.BoardReader
 import dama.Screen
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+private class SetaView(contexto: Context, private val pontos: List<PointF>) : View(contexto) {
+
+    private val tinta = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        tinta.color = Color.parseColor("#00E676")
+        tinta.strokeWidth = 16f
+        tinta.strokeCap = Paint.Cap.ROUND
+        tinta.style = Paint.Style.STROKE
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+
+        for (i in 0 until pontos.size - 1) {
+            canvas.drawLine(pontos[i].x, pontos[i].y, pontos[i + 1].x, pontos[i + 1].y, tinta)
+        }
+        val a = pontos[pontos.size - 2]
+        val b = pontos[pontos.size - 1]
+        val ang = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+        val tam = 50.0
+        for (lado in doubleArrayOf(0.5, -0.5)) {
+            val x = b.x - (tam * cos(ang + lado)).toFloat()
+            val y = b.y - (tam * sin(ang + lado)).toFloat()
+            canvas.drawLine(b.x, b.y, x, y, tinta)
+        }
+    }
+}
 
 class OverlayService : Service() {
 
     private var windowManager: WindowManager? = null
     private var botao: TextView? = null
     private var calibragem: TextView? = null
+    private var seta: View? = null
+    private var ultimaFoto: Bitmap? = null
+    private var pensando = false
+    private val principal = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -88,6 +137,10 @@ class OverlayService : Service() {
         botao = b
     }
 
+    private fun aviso(texto: String) {
+        Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
+    }
+
     private fun calibrar() {
         val wm = windowManager ?: return
         if (calibragem != null) return
@@ -132,9 +185,9 @@ class OverlayService : Service() {
                             .putInt("top", y1.toInt())
                             .putInt("size", tam.toInt())
                             .apply()
-                        Toast.makeText(this, "Tabuleiro salvo! Toque em DAMA.", Toast.LENGTH_SHORT).show()
+                        aviso("Tabuleiro salvo! Toque em DAMA.")
                     } else {
-                        Toast.makeText(this, "Não deu certo. Segure o botão DAMA e tente de novo.", Toast.LENGTH_LONG).show()
+                        aviso("Não deu certo. Segure o botão DAMA e tente de novo.")
                     }
                     wm.removeView(v)
                     calibragem = null
@@ -148,7 +201,7 @@ class OverlayService : Service() {
     }
 
     private fun cliqueBotao() {
-        if (calibragem != null) return
+        if (calibragem != null || pensando) return
 
         val captura = CaptureService.instancia
         if (captura == null) {
@@ -159,34 +212,93 @@ class OverlayService : Service() {
         }
 
         val prefs = getSharedPreferences("dama", MODE_PRIVATE)
-        val tamanho = prefs.getInt("size", 0)
-        if (tamanho <= 0) {
+        if (prefs.getInt("size", 0) <= 0) {
             calibrar()
             return
         }
 
-        val foto = captura.capturarTela()
+        tirarSeta()
+        principal.postDelayed({ lerEPensar(captura) }, 300)
+    }
+
+    private fun lerEPensar(captura: CaptureService) {
+        val nova = captura.capturarTela()
+        if (nova != null) ultimaFoto = nova
+        val foto = ultimaFoto
         if (foto == null) {
-            Toast.makeText(this, "Sem imagem ainda, toque de novo", Toast.LENGTH_SHORT).show()
+            aviso("Sem imagem ainda, toque de novo")
             return
         }
 
+        val prefs = getSharedPreferences("dama", MODE_PRIVATE)
+        val left = prefs.getInt("left", 0)
+        val top = prefs.getInt("top", 0)
+        val tamanho = prefs.getInt("size", 0)
+
         val pixels = IntArray(foto.width * foto.height)
         foto.getPixels(pixels, 0, foto.width, 0, 0, foto.width, foto.height)
-        val tela = Screen(foto.width, foto.height, pixels)
-        val tabuleiro = BoardReader.read(
-            tela,
-            prefs.getInt("left", 0),
-            prefs.getInt("top", 0),
-            tamanho
-        )
+        val tabuleiro = BoardReader.read(Screen(foto.width, foto.height, pixels), left, top, tamanho)
+
         val brancas = tabuleiro.cells.count { it > 0 }
         val vermelhas = tabuleiro.cells.count { it < 0 }
-        Toast.makeText(this, "Brancas: $brancas   Vermelhas: $vermelhas", Toast.LENGTH_LONG).show()
+        if (brancas == 0) {
+            aviso("Não achei peças brancas. Segure o botão DAMA para marcar o tabuleiro de novo.")
+            return
+        }
+
+        pensando = true
+        aviso("Vi $brancas brancas e $vermelhas vermelhas. Pensando...")
+        Thread {
+            val jogada = Ai(5000).bestMove(tabuleiro, Board.WHITE)
+            principal.post {
+                pensando = false
+                if (jogada == null) {
+                    aviso("Não há jogada possível.")
+                } else {
+                    mostrarSeta(jogada.path, left, top, tamanho)
+                }
+            }
+        }.start()
+    }
+
+    private fun mostrarSeta(caminho: List<Int>, left: Int, top: Int, tamanho: Int) {
+        val wm = windowManager ?: return
+        val celula = tamanho / 8f
+        val pontos = caminho.map {
+            PointF(left + ((it % 8) + 0.5f) * celula, top + ((it / 8) + 0.5f) * celula)
+        }
+        val v = SetaView(this, pontos)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        wm.addView(v, params)
+        seta = v
+        principal.postDelayed({
+            if (seta === v) tirarSeta()
+        }, 10000)
+    }
+
+    private fun tirarSeta() {
+        val s = seta
+        if (s != null) {
+            try {
+                windowManager?.removeView(s)
+            } catch (e: Exception) {
+            }
+        }
+        seta = null
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        tirarSeta()
         val b = botao
         if (b != null) {
             windowManager?.removeView(b)
