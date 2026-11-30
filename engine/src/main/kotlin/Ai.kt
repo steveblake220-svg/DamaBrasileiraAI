@@ -13,7 +13,7 @@ class Ai(private val limitMs: Long = 5000) {
     private var timeUp = false
     private var nodes = 0L
 
-    fun bestMove(board: Board, side: Int): Move? {
+    fun bestMove(board: Board, side: Int, aoMelhorar: ((Move, Int) -> Unit)? = null): Move? {
         val moves = board.legalMoves(side).toMutableList()
         if (moves.isEmpty()) return null
         if (moves.size == 1) return moves[0]
@@ -42,6 +42,7 @@ class Ai(private val limitMs: Long = 5000) {
                 best = bestThisDepth
                 moves.remove(best)
                 moves.add(0, best)
+                aoMelhorar?.invoke(best, depth)
             }
             if (bestScore >= WIN) break
             depth++
@@ -76,11 +77,14 @@ class Ai(private val limitMs: Long = 5000) {
             val p = b.cells[sq]
             if (p == 0) continue
             val row = sq / 8
+            val col = sq % 8
+            val centro = if (col in 2..5 && row in 2..5) 1 else 0
             val value = if (abs(p) == 2) {
-                300
+                320 + centro * 6
             } else {
                 val advance = if (p > 0) 7 - row else row
-                100 + advance * 3
+                val guarda = if ((p > 0 && row == 7) || (p < 0 && row == 0)) 10 else 0
+                100 + advance * 4 + centro * 3 + guarda
             }
             score += if (p > 0) value else -value
         }
