@@ -1,9 +1,70 @@
 package dama
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+class Leitura(val celulas: IntArray, val corMinha: IntArray?, val corOutra: IntArray?)
+
+object GameTracker {
+
+    private fun sinal(v: Int): Int = if (v > 0) 1 else if (v < 0) -1 else 0
+
+    private fun igual(modelo: Board, obs: IntArray): Boolean {
+        for (i in 0 until 64) {
+            if (sinal(modelo.cells[i]) != obs[i]) return false
+        }
+        return true
+    }
+
+    private fun inicial(obs: IntArray): Board {
+        val b = Board()
+        for (i in 0 until 64) {
+            val s = obs[i]
+            if (s == 0) continue
+            val r = i / 8
+            val rei = (s > 0 && r == 0) || (s < 0 && r == 7)
+            b.cells[i] = if (rei) s * 2 else s
+        }
+        return b
+    }
+
+    fun atualizar(modelo: Board?, obs: IntArray): Board {
+        if (modelo == null) return inicial(obs)
+        if (igual(modelo, obs)) return modelo
+
+        for (lado in intArrayOf(Board.WHITE, Board.BLACK)) {
+            for (m in modelo.legalMoves(lado)) {
+                val r = modelo.apply(m)
+                if (igual(r, obs)) return r
+            }
+        }
+
+        for (lado in intArrayOf(Board.WHITE, Board.BLACK)) {
+            for (m in modelo.legalMoves(lado)) {
+                val r1 = modelo.apply(m)
+                for (m2 in r1.legalMoves(-lado)) {
+                    val r2 = r1.apply(m2)
+                    if (igual(r2, obs)) return r2
+                }
+            }
+        }
+
+        val b = Board()
+        for (i in 0 until 64) {
+            val s = obs[i]
+            if (s == 0) continue
+            val r = i / 8
+            val antes = modelo.cells[i]
+            val eraRei = antes * s > 0 && abs(antes) == 2
+            val rei = eraRei || (s > 0 && r == 0) || (s < 0 && r == 7)
+            b.cells[i] = if (rei) s * 2 else s
+        }
+        return b
+    }
+}
 
 object BoardReader {
 
@@ -35,8 +96,22 @@ object BoardReader {
         return sqrt(dr * dr + dg * dg + db * db)
     }
 
-    fun read(screen: Screen, left: Int, top: Int, size: Int): Board {
-        val board = Board()
+    private fun dono(c: IntArray, m: IntArray?, o: IntArray?): Int {
+        if (m != null && o != null) return if (dist(c, m) <= dist(c, o)) 1 else -1
+        if (m != null) return if (dist(c, m) < 70) 1 else -1
+        if (o != null) return if (dist(c, o) < 70) -1 else 1
+        return 0
+    }
+
+    fun read(
+        screen: Screen,
+        left: Int,
+        top: Int,
+        size: Int,
+        corMinha: IntArray?,
+        corOutra: IntArray?
+    ): Leitura {
+        val celulas = IntArray(64)
         val cell = size / 8.0
         val casas = ArrayList<Int>()
         val cores = ArrayList<IntArray>()
@@ -66,7 +141,7 @@ object BoardReader {
                 }
             }
         }
-        if (cores.isEmpty()) return board
+        if (cores.isEmpty()) return Leitura(celulas, corMinha, corOutra)
 
         val primeira = cores[0]
         val extremo1 = cores.maxByOrNull { dist(it, primeira) }!!
@@ -92,25 +167,47 @@ object BoardReader {
         }
 
         val doisGrupos = dist(ca, cb) > 60
-        val somaLinha = DoubleArray(2)
-        val qtd = IntArray(2)
-        for (i in casas.indices) {
-            val g = if (doisGrupos) grupo[i] else 0
-            somaLinha[g] += (casas[i] / 8).toDouble()
-            qtd[g]++
-        }
-        val mediaLinha = DoubleArray(2) { if (qtd[it] > 0) somaLinha[it] / qtd[it] else 0.0 }
+        val donos = IntArray(2)
 
-        val grupoBranco = if (doisGrupos) {
-            if (mediaLinha[0] >= mediaLinha[1]) 0 else 1
+        if (corMinha == null && corOutra == null) {
+            val somaLinha = DoubleArray(2)
+            val qtd = IntArray(2)
+            for (i in casas.indices) {
+                val g = if (doisGrupos) grupo[i] else 0
+                somaLinha[g] += (casas[i] / 8).toDouble()
+                qtd[g]++
+            }
+            val mediaLinha = DoubleArray(2) { if (qtd[it] > 0) somaLinha[it] / qtd[it] else 0.0 }
+            if (doisGrupos) {
+                donos[0] = if (mediaLinha[0] >= mediaLinha[1]) 1 else -1
+                donos[1] = -donos[0]
+            } else {
+                donos[0] = if (mediaLinha[0] >= 3.5) 1 else -1
+                donos[1] = donos[0]
+            }
+        } else if (doisGrupos && corMinha != null && corOutra != null) {
+            val custo1 = dist(ca, corMinha) + dist(cb, corOutra)
+            val custo2 = dist(ca, corOutra) + dist(cb, corMinha)
+            donos[0] = if (custo1 <= custo2) 1 else -1
+            donos[1] = -donos[0]
         } else {
-            if (mediaLinha[0] >= 3.5) 0 else -1
+            donos[0] = dono(ca, corMinha, corOutra)
+            donos[1] = if (doisGrupos) dono(cb, corMinha, corOutra) else donos[0]
+        }
+
+        var novaMinha = corMinha
+        var novaOutra = corOutra
+        if (novaMinha == null) {
+            if (donos[0] == 1) novaMinha = ca else if (doisGrupos && donos[1] == 1) novaMinha = cb
+        }
+        if (novaOutra == null) {
+            if (donos[0] == -1) novaOutra = ca else if (doisGrupos && donos[1] == -1) novaOutra = cb
         }
 
         for (i in casas.indices) {
             val g = if (doisGrupos) grupo[i] else 0
-            board.cells[casas[i]] = if (g == grupoBranco) Board.WHITE else Board.BLACK
+            celulas[casas[i]] = if (donos[g] == 1) Board.WHITE else Board.BLACK
         }
-        return board
+        return Leitura(celulas, novaMinha, novaOutra)
     }
 }
