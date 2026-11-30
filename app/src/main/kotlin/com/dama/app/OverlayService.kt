@@ -22,6 +22,7 @@ import dama.Ai
 import dama.Board
 import dama.BoardLocator
 import dama.BoardReader
+import dama.GameTracker
 import dama.Move
 import dama.Screen
 import kotlin.math.abs
@@ -29,16 +30,20 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-private class SetaView(contexto: Context, private val pontos: List<PointF>) : View(contexto) {
+private class SetaView(
+    contexto: Context,
+    private val pontos: List<PointF>,
+    cor: Int
+) : View(contexto) {
 
-    private val verde = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tintaCor = Paint(Paint.ANTI_ALIAS_FLAG)
     private val contorno = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        verde.color = Color.parseColor("#00E676")
-        verde.strokeWidth = 18f
-        verde.strokeCap = Paint.Cap.ROUND
-        verde.style = Paint.Style.STROKE
+        tintaCor.color = cor
+        tintaCor.strokeWidth = 18f
+        tintaCor.strokeCap = Paint.Cap.ROUND
+        tintaCor.style = Paint.Style.STROKE
         contorno.color = Color.BLACK
         contorno.strokeWidth = 30f
         contorno.strokeCap = Paint.Cap.ROUND
@@ -56,7 +61,7 @@ private class SetaView(contexto: Context, private val pontos: List<PointF>) : Vi
         val ang = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
         val tam = 55.0
 
-        for (tinta in listOf(contorno, verde)) {
+        for (tinta in listOf(contorno, tintaCor)) {
             for (i in 0 until pontos.size - 1) {
                 canvas.drawLine(pontos[i].x, pontos[i].y, pontos[i + 1].x, pontos[i + 1].y, tinta)
             }
@@ -72,6 +77,9 @@ private class SetaView(contexto: Context, private val pontos: List<PointF>) : Vi
 
 class OverlayService : Service() {
 
+    private val LARANJA = Color.parseColor("#FFB300")
+    private val VERDE = Color.parseColor("#00E676")
+
     private var windowManager: WindowManager? = null
     private var botao: TextView? = null
     private var seta: View? = null
@@ -79,17 +87,21 @@ class OverlayService : Service() {
 
     private var auto = false
     private var ocupado = false
+    private var geracao = 0
     private var area: IntArray? = null
     private var lida: IntArray? = null
     private var estavel: IntArray? = null
     private var jogadaAtual: Move? = null
+    private var modelo: Board? = null
+    private var corMinha: IntArray? = null
+    private var corOutra: IntArray? = null
     private var proximaBusca = 0L
 
     private val ciclo = object : Runnable {
         override fun run() {
             if (!auto) return
             varrer()
-            principal.postDelayed(this, 1200)
+            principal.postDelayed(this, 700)
         }
     }
 
@@ -144,7 +156,13 @@ class OverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moveu) alternar()
+                    if (!moveu) {
+                        if (event.eventTime - event.downTime > 800) {
+                            inverterLado()
+                        } else {
+                            alternar()
+                        }
+                    }
                     true
                 }
                 else -> false
@@ -177,6 +195,9 @@ class OverlayService : Service() {
         lida = null
         estavel = null
         jogadaAtual = null
+        modelo = null
+        corMinha = null
+        corOutra = null
         proximaBusca = 0L
         botao?.text = "DAMA ●"
         botao?.setBackgroundColor(Color.parseColor("#CC2E7D32"))
@@ -186,11 +207,25 @@ class OverlayService : Service() {
 
     private fun parar() {
         auto = false
+        geracao++
         principal.removeCallbacks(ciclo)
         tirarSeta()
         botao?.text = "DAMA"
         botao?.setBackgroundColor(Color.parseColor("#CC1565C0"))
         aviso("Automático desligado.")
+    }
+
+    private fun inverterLado() {
+        val m = corMinha
+        corMinha = corOutra
+        corOutra = m
+        modelo = null
+        estavel = null
+        lida = null
+        jogadaAtual = null
+        geracao++
+        tirarSeta()
+        aviso("Lado invertido. A seta vai valer para as outras peças.")
     }
 
     private fun varrer() {
@@ -208,7 +243,7 @@ class OverlayService : Service() {
             } else {
                 Thread { processar(foto) }.start()
             }
-        }, 150)
+        }, 120)
     }
 
     private fun apareceuPretaNova(antes: IntArray, depois: IntArray): Boolean {
@@ -216,6 +251,18 @@ class OverlayService : Service() {
             if (depois[i] < 0 && antes[i] >= 0) return true
         }
         return false
+    }
+
+    private fun ehInicial(c: IntArray): Boolean {
+        val ini = Board.initial().cells
+        var igual = true
+        var inversa = true
+        for (i in 0 until 64) {
+            val s = if (ini[i] > 0) 1 else if (ini[i] < 0) -1 else 0
+            if (c[i] != s) igual = false
+            if (c[i] != -s) inversa = false
+        }
+        return igual || inversa
     }
 
     private fun processar(foto: Bitmap) {
@@ -247,7 +294,15 @@ class OverlayService : Service() {
                 return
             }
 
-            val celulas = BoardReader.read(tela, caixa[0], caixa[1], caixa[2]).cells
+            var leitura = BoardReader.read(tela, caixa[0], caixa[1], caixa[2], corMinha, corOutra)
+            if (ehInicial(leitura.celulas)) {
+                leitura = BoardReader.read(tela, caixa[0], caixa[1], caixa[2], null, null)
+                modelo = null
+            }
+            corMinha = leitura.corMinha
+            corOutra = leitura.corOutra
+            val celulas = leitura.celulas
+
             if (celulas.count { it > 0 } == 0) {
                 lida = null
                 estavel = null
@@ -264,7 +319,7 @@ class OverlayService : Service() {
                 val j = jogadaAtual
                 principal.post {
                     if (j != null && seta == null && auto) {
-                        mostrarSeta(j.path, caixa[0], caixa[1], caixa[2])
+                        mostrarSeta(j.path, caixa[0], caixa[1], caixa[2], VERDE)
                     }
                     ocupado = false
                 }
@@ -284,6 +339,9 @@ class OverlayService : Service() {
             val velha = estavel
             estavel = celulas
             jogadaAtual = null
+            val atual = GameTracker.atualizar(modelo, celulas)
+            modelo = atual
+
             val vezMinha = velha == null || apareceuPretaNova(velha, celulas)
             if (!vezMinha) {
                 principal.post {
@@ -293,12 +351,28 @@ class OverlayService : Service() {
                 return
             }
 
-            val jogada = Ai(3000).bestMove(Board(celulas.copyOf()), Board.WHITE)
+            geracao++
+            val minha = geracao
+            val inicio = System.currentTimeMillis()
+            var ultimo: List<Int>? = null
+            val jogada = Ai(4000).bestMove(atual, Board.WHITE) { m, _ ->
+                if (System.currentTimeMillis() - inicio >= 800 && m.path != ultimo) {
+                    ultimo = m.path
+                    principal.post {
+                        if (auto && geracao == minha) {
+                            tirarSeta()
+                            mostrarSeta(m.path, caixa[0], caixa[1], caixa[2], LARANJA)
+                        }
+                    }
+                }
+            }
             jogadaAtual = jogada
             principal.post {
-                tirarSeta()
-                if (jogada != null && auto) {
-                    mostrarSeta(jogada.path, caixa[0], caixa[1], caixa[2])
+                if (geracao == minha) {
+                    tirarSeta()
+                    if (jogada != null && auto) {
+                        mostrarSeta(jogada.path, caixa[0], caixa[1], caixa[2], VERDE)
+                    }
                 }
                 ocupado = false
             }
@@ -307,14 +381,14 @@ class OverlayService : Service() {
         }
     }
 
-    private fun mostrarSeta(caminho: List<Int>, left: Int, top: Int, tamanho: Int) {
+    private fun mostrarSeta(caminho: List<Int>, left: Int, top: Int, tamanho: Int, cor: Int) {
         val wm = windowManager ?: return
         if (seta != null) return
         val celula = tamanho / 8f
         val pontos = caminho.map {
             PointF(left + ((it % 8) + 0.5f) * celula, top + ((it / 8) + 0.5f) * celula)
         }
-        val v = SetaView(this, pontos)
+        val v = SetaView(this, pontos, cor)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
