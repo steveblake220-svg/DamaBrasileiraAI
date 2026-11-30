@@ -96,6 +96,7 @@ class OverlayService : Service() {
     private var corMinha: IntArray? = null
     private var corOutra: IntArray? = null
     private var proximaBusca = 0L
+    private var ultimoErro = ""
 
     private val ciclo = object : Runnable {
         override fun run() {
@@ -177,6 +178,12 @@ class OverlayService : Service() {
         Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
     }
 
+    private fun estado(texto: String) {
+        principal.post {
+            if (auto) botao?.text = "DAMA ● $texto"
+        }
+    }
+
     private fun alternar() {
         if (auto) {
             parar()
@@ -241,7 +248,7 @@ class OverlayService : Service() {
             if (foto == null) {
                 ocupado = false
             } else {
-                Thread { processar(foto) }.start()
+                Thread(null, Runnable { processar(foto) }, "dama-ia", 16_000_000L).start()
             }
         }, 120)
     }
@@ -287,6 +294,7 @@ class OverlayService : Service() {
                 lida = null
                 estavel = null
                 jogadaAtual = null
+                estado("sem tabuleiro")
                 principal.post {
                     tirarSeta()
                     ocupado = false
@@ -307,6 +315,7 @@ class OverlayService : Service() {
                 lida = null
                 estavel = null
                 jogadaAtual = null
+                estado("sem peças")
                 principal.post {
                     tirarSeta()
                     ocupado = false
@@ -344,6 +353,7 @@ class OverlayService : Service() {
 
             val vezMinha = velha == null || apareceuPretaNova(velha, celulas)
             if (!vezMinha) {
+                estado("adversário")
                 principal.post {
                     tirarSeta()
                     ocupado = false
@@ -351,11 +361,12 @@ class OverlayService : Service() {
                 return
             }
 
+            estado("pensando")
             geracao++
             val minha = geracao
             val inicio = System.currentTimeMillis()
             var ultimo: List<Int>? = null
-            val jogada = Ai(4000).bestMove(atual, Board.WHITE) { m, _ ->
+            val jogada = Ai(3000).bestMove(atual, Board.WHITE) { m, _ ->
                 if (System.currentTimeMillis() - inicio >= 800 && m.path != ultimo) {
                     ultimo = m.path
                     principal.post {
@@ -367,6 +378,7 @@ class OverlayService : Service() {
                 }
             }
             jogadaAtual = jogada
+            estado(if (jogada != null) "sua vez" else "sem jogada")
             principal.post {
                 if (geracao == minha) {
                     tirarSeta()
@@ -376,8 +388,15 @@ class OverlayService : Service() {
                 }
                 ocupado = false
             }
-        } catch (e: Exception) {
-            principal.post { ocupado = false }
+        } catch (e: Throwable) {
+            val msg = "Erro: " + e.javaClass.simpleName + " " + (e.message ?: "")
+            principal.post {
+                ocupado = false
+                if (msg != ultimoErro) {
+                    ultimoErro = msg
+                    aviso(msg)
+                }
+            }
         }
     }
 
