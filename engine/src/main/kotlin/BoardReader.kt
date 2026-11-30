@@ -143,6 +143,15 @@ object BoardReader {
         }
         if (cores.isEmpty()) return Leitura(celulas, corMinha, corOutra)
 
+        if (corMinha != null && corOutra != null) {
+            for (i in casas.indices) {
+                val dm = dist(cores[i], corMinha)
+                val dop = dist(cores[i], corOutra)
+                celulas[casas[i]] = if (dm <= dop) Board.WHITE else Board.BLACK
+            }
+            return Leitura(celulas, corMinha, corOutra)
+        }
+
         val primeira = cores[0]
         val extremo1 = cores.maxByOrNull { dist(it, primeira) }!!
         val extremo2 = cores.maxByOrNull { dist(it, extremo1) }!!
@@ -185,11 +194,6 @@ object BoardReader {
                 donos[0] = if (mediaLinha[0] >= 3.5) 1 else -1
                 donos[1] = donos[0]
             }
-        } else if (doisGrupos && corMinha != null && corOutra != null) {
-            val custo1 = dist(ca, corMinha) + dist(cb, corOutra)
-            val custo2 = dist(ca, corOutra) + dist(cb, corMinha)
-            donos[0] = if (custo1 <= custo2) 1 else -1
-            donos[1] = -donos[0]
         } else {
             donos[0] = dono(ca, corMinha, corOutra)
             donos[1] = if (doisGrupos) dono(cb, corMinha, corOutra) else donos[0]
